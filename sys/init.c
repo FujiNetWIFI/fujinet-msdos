@@ -60,6 +60,23 @@ void check_uart();
 uint16_t parse_config(const uint8_t far *config_sys);
 void find_drive_letter(SYSREQ far *req, uint8_t dos_major);
 
+/* The ISA card's option ROM does this driver's work. It points INT F5h at
+   a block that starts with a device header named "FUJIROM". */
+static int isa_rom_present(void)
+{
+  const char *name = "FUJIROM";
+  uint16_t segment = *(uint16_t far *) MK_FP(0, 0xF5 * 4 + 2);
+  const char far *header = MK_FP(segment, 0x0B);
+  int idx;
+
+  if (!segment)
+    return 0;
+  for (idx = 0; idx < 7; idx++)
+    if (header[idx] != name[idx])
+      return 0;
+  return 1;
+}
+
 uint16_t Init_cmd(SYSREQ far *req)
 {
   uint8_t err;
@@ -75,6 +92,14 @@ uint16_t Init_cmd(SYSREQ far *req)
 	   " on MS-DOS %i.%i\n",
 	   CC_VERSION_MAJOR, CC_VERSION_MINOR,
 	   regs.h.al, regs.h.ah);
+
+  if (isa_rom_present()) {
+    consolef("FujiNet ISA card ROM found; driver not loaded.\n");
+    req->init.num_units = 0;
+    req->init.end_ptr = 0;
+    return ERROR_BIT;
+  }
+
   unused = parse_config(req->init.bpb_ptr);
   environ = (char **) &config_env;
 
