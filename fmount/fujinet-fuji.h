@@ -26,10 +26,10 @@ enum disk_access_flags_t {
          FUJI_FIELD_NONE, 0, 0, reply, replylen)
 #define FUJICALL_A1(cmd, a1)                         \
   fujiF5(FUJIINT_NONE, FUJI_DEVICEID_FUJINET, cmd,   \
-         FUJI_FIELD_NONE, a1, 0, NULL, 0)
+         FUJI_FIELD_A1, a1, 0, NULL, 0)
 #define FUJICALL_A1_A2(cmd, a1, a2)                     \
-  fujiF5(FUJIINT_READ, FUJI_DEVICEID_FUJINET, cmd,      \
-         FUJI_FIELD_NONE, (a2 << 8) | a1, 0, NULL, 0)
+  fujiF5(FUJIINT_NONE, FUJI_DEVICEID_FUJINET, cmd,      \
+         FUJI_FIELD_A1_A2, (a2 << 8) | a1, 0, NULL, 0)
 
 #define fuji_get_device_slots(d, count) \
   FUJICALL_RV(FUJICMD_READ_DEVICE_SLOTS, d, sizeof(DeviceSlot) * count)
