@@ -15,12 +15,63 @@
 #define ICON_DRIVE_MOUNTED   "\x16\x16\x16"
 #define ICON_DRIVE_UNMOUNTED "\xC4\xFE\xC4"
 
+/* The ISA card's option ROM, in place of FUJINET.SYS. Read from memory:
+   asking through INT F5h would make FUJINET.SYS time out. */
+static int isa_rom_present(void)
+{
+  static const char name[] = "FUJIROM";
+  unsigned int segment = *(unsigned int far *) MK_FP(0, 0xF5 * 4 + 2);
+  const char far *header = MK_FP(segment, 0x0B);
+  int idx;
+
+
+  if (!segment)
+    return 0;
+  for (idx = 0; idx < 7; idx++)
+    if (header[idx] != name[idx])
+      return 0;
+  return 1;
+}
+
+/* The drive the ISA card's ROM gave a slot, or -1. */
+static int isa_rom_slot_drive(int slot)
+{
+  union REGS regs;
+  struct SREGS sregs;
+  unsigned char reply[2];
+
+
+  regs.h.al = 0xFF;             /* the ROM itself */
+  regs.h.ah = 'd';
+  regs.h.cl = (unsigned char) slot;
+  regs.h.dl = 0x40;
+  regs.h.dh = 0;
+  regs.x.di = sizeof(reply);
+  sregs.es = FP_SEG(reply);
+  regs.x.bx = FP_OFF(reply);
+  int86x(0xF5, &regs, &regs, &sregs);
+  if (regs.h.al != 'C' || !reply[1])
+    return -1;
+  return reply[1] - 'A' + 1;
+}
+
 int find_driver_letter(int drive)
 {
   union REGS regs;
   struct SREGS sregs;
   fuji_ioctl_query query;
 
+
+  /* No FUJINET.SYS to ask, and asking DOS reads empty drives */
+  if (isa_rom_present()) {
+    int slot;
+
+
+    for (slot = 0; slot < NUM_DEV_SLOTS; slot++)
+      if (isa_rom_slot_drive(slot) == drive)
+        return slot;
+    return -1;
+  }
 
   memset(&query, 0, sizeof(query));
 
@@ -40,7 +91,6 @@ int find_driver_letter(int drive)
     }
   }
 
-
   return -1; /* Not found */
 }
 
@@ -48,6 +98,8 @@ int find_slot_drive(int slot)
 {
   int drive;
 
+  if (isa_rom_present())
+    return isa_rom_slot_drive(slot);
   for (drive = 3; drive <= 26; drive++)
     if (find_driver_letter(drive) == slot)
       return drive;
@@ -96,8 +148,9 @@ int main(int argc, char *argv[])
     fuji_mount_all();
   }
   else if (argc - count == 0) {
-    /* Start from 3 (C:), as A/B are usually floppy/standard bios */
-    for (drive = 3; drive <= 26; drive++) {
+    /* Start from 3 (C:), as A/B are usually floppy/standard bios; the ISA
+       card's ROM can make a FujiNet slot A: or B: */
+    for (drive = isa_rom_present() ? 1 : 3; drive <= 26; drive++) {
       fuji_unit = find_driver_letter(drive);
       if (fuji_unit != -1) {
         rw = dev_slots[fuji_unit].mode & 0x3;
