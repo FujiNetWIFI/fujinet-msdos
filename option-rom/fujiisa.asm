@@ -971,9 +971,9 @@ card_call:
         mov     word [BDA_RESET_FLAG], 1234h
         jmp     0FFFFh:0000h
 
-; AL = the DOS drive letter of BIOS floppy unit AL, or 0 when unknown.
-; DOS 3.3 and later list the drives with INT 2Fh AX=0803h; before that A:
-; and B: are units 0 and 1.
+; AL = the DOS drive letter of BIOS floppy unit AL. DOS 3.3 and later list
+; the drives with INT 2Fh AX=0803h; before that DOS letters the floppy units
+; in order from A:, ahead of any hard disk.
 dos_letter:
         push    bx
         push    cx
@@ -1007,11 +1007,7 @@ dos_letter:
         add     al, 'A'
         jmp     .out
 .old:   mov     al, dl
-        cmp     al, 2
-        jae     .none
         add     al, 'A'
-        jmp     .out
-.none:  xor     al, al
 .out:   pop     es
         pop     ds
         pop     di
