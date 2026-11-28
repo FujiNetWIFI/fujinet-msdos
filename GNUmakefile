@@ -9,6 +9,7 @@ FCONFIG = fconfig/fconfig.com
 FMALL = fmall/fmall.com
 FRESET = freset/freset.com
 CFGTSR = cfgtsr/cfgtsr.exe
+OPTROM = option-rom/fujiisa.rom
 
 GIT_REF := $(shell git rev-parse --short HEAD)
 ifdef USE_GIT_REF
@@ -37,8 +38,9 @@ FCONFIG_DEPS = $(call guess_deps,$(FCONFIG))
 FMALL_DEPS = $(call guess_deps,$(FMALL))
 FRESET_DEPS = $(call guess_deps,$(FRESET))
 CFGTSR_DEPS = $(call guess_deps,$(CFGTSR))
+OPTROM_DEPS = $(call guess_deps,$(OPTROM))
 
-all: $(SYS) $(COMS) $(NCOPY) $(FNSHARE) $(PRINTER) $(NGET) $(NPUT) $(FMOUNT) $(FCONFIG) $(FMALL) $(FRESET) $(CFGTSR)
+all: $(SYS) $(COMS) $(NCOPY) $(FNSHARE) $(PRINTER) $(NGET) $(NPUT) $(FMOUNT) $(FCONFIG) $(FMALL) $(FRESET) $(CFGTSR) $(OPTROM)
 
 $(SYS): $(COMS) $(SYS_DEPS)
 	$(build_it)
@@ -77,19 +79,22 @@ $(FRESET): $(FRESET_DEPS)
 $(CFGTSR): $(CFGTSR_DEPS)
 	$(build_it)
 
+$(OPTROM): $(OPTROM_DEPS)
+	$(build_it)
+
 # Create builds directory and copy all executables
 builds: all
 	@mkdir -p builds
 	@echo -n "Copying executables to builds directory..."
-	@cp -u $(SYS) $(PRINTER) $(NCOPY) $(FNSHARE) $(NGET) $(NPUT) $(FMOUNT) $(FCONFIG) $(FMALL) $(FRESET) $(CFGTSR) config.sys builds/
+	@cp -u $(SYS) $(PRINTER) $(NCOPY) $(FNSHARE) $(NGET) $(NPUT) $(FMOUNT) $(FCONFIG) $(FMALL) $(FRESET) $(CFGTSR) $(OPTROM) config.sys builds/
 	@echo "Done."
 
-CLEAN_DIRS = $(sort $(dir $(SYS) $(COMS) $(NCOPY) $(FNSHARE) $(PRINTER) $(NGET) $(NPUT) $(FMOUNT) $(FCONFIG) $(FMALL) $(FRESET) $(CFGTSR)))
+CLEAN_DIRS = $(sort $(dir $(SYS) $(COMS) $(NCOPY) $(FNSHARE) $(PRINTER) $(NGET) $(NPUT) $(FMOUNT) $(FCONFIG) $(FMALL) $(FRESET) $(CFGTSR) $(OPTROM)))
 
 clean:
 	@echo "Cleaning up build artifacts..."
 	@rm -rf builds
-	@for d in $(CLEAN_DIRS); do rm -f $$d*.exe $$d*.obj $$d*.lib $$d*.com $$d*.sys; done
+	@for d in $(CLEAN_DIRS); do rm -f $$d*.exe $$d*.obj $$d*.lib $$d*.com $$d*.sys $$d*.rom; done
 	@rm -f *.img
 	@echo "Done."
 
