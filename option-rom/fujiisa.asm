@@ -106,6 +106,7 @@ struc ram
 .phys_fd        resb    1
 .total_fd       resb    1
 .boot           resb    1
+.boot_dx        resw    1                       ; DL: some BIOSes' (GLaBIOS) boot drive
 .lpt            resb    1
 .eq_found       resw    1
 .eq_written     resw    1
@@ -1542,6 +1543,7 @@ int08:
 int19:
         sti
         cld
+        mov     [ram.boot_dx], dx               ; the BIOS's INT 19h may read DL
         ; The first time, take the drives and printers POST found. Later, re-read
         ; the drives only if the BIOS rewrote the equipment word since.
         push    es
@@ -1635,6 +1637,7 @@ int19:
 .boot_local:
         call    assign_units
 .boot:  call    install_f5
+        mov     dx, [ram.boot_dx]
         cli
         mov     byte [ram.depth], 0
         mov     ss, [ram.old_ss]
