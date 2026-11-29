@@ -1517,12 +1517,28 @@ prn_flush:
         mov     byte [ram.busy], 0
 .done:  ret
 
-; INT 08h: the BIOS tick first (it sends the EOI), then, if output has sat
+; INT 08h: the BIOS tick first (it sends the EOI), then INT F5h put back if
+; something wrote over it, then, if output has sat
 ; in the printer buffer for TMO_PRN_IDLE and no call is using the pipe,
 ; send it, with interrupts on so the tick keeps counting.
 int08:
         pushf
         call    far [ram.old08]
+        push    ax
+        push    es
+        xor     ax, ax
+        mov     es, ax
+        mov     ax, ds
+        cmp     [es:0F5h * 4 + 2], ax           ; the BIOS bootstrap's stack
+        jne     .f5                             ; is the POST stack and runs
+        cmp     word [es:0F5h * 4], TF5         ; over INT F5h's vector
+        je      .f5ok
+.f5:    cli
+        mov     word [es:0F5h * 4], TF5
+        mov     [es:0F5h * 4 + 2], ax
+        sti
+.f5ok:  pop     es
+        pop     ax
         cmp     byte [ram.prn_len], 0
         je      .done
         cmp     byte [ram.busy], 0
