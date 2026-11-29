@@ -1621,12 +1621,11 @@ int19:
         call    fuji_call
         mov     byte [ram.busy], 0
         jc      .give_up
-        mov     byte [ram.boot], BOOT_LOCAL
-        call    assign_units
+        call    assign_units                    ; slot 1 = unit 0, as after CONFIG's boot
         call    run_config                      ; returns only if it can't
         mov     si, msg_nocfg
         call    print
-        jmp     .boot_local
+        jmp     .give_up                        ; boot the local disks
 .slot:  call    assign_units
         call    boot_sector_ok
         jnc     .boot
