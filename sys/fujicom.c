@@ -74,6 +74,43 @@ const uint8_t fuji_field_numbytes_table[] = {0, 1, 2, 3, 4, 2, 4, 4};
 
 uint16_t fuji_bus_call_rlen;
 
+/* Set at init when the ISA card's option ROM is present: its INT F5h carries
+   the calls, no serial port is touched. */
+static uint8_t fuji_rom_mode;
+
+void fujicom_use_rom(uint8_t on)
+{
+  fuji_rom_mode = on;
+}
+
+static bool rom_bus_call(uint8_t device, uint8_t fuji_cmd, uint8_t fields,
+                         uint8_t aux1, uint8_t aux2, uint8_t aux3, uint8_t aux4,
+                         const void far *data, size_t data_length,
+                         void far *reply, size_t reply_length)
+{
+  void far *buf = NULL;
+  uint8_t dir = 0;
+  uint16_t len = 0;
+
+
+  /* One direction per call: no command here sends data and takes a reply */
+  if (data) {
+    dir = 0x80;
+    buf = (void far *) data;
+    len = data_length;
+  }
+  else if (reply) {
+    dir = 0x40;
+    buf = reply;
+    len = reply_length;
+  }
+
+  fuji_bus_call_rlen = reply_length;
+  return rom_f5(dir | ((uint16_t) fields << 8), device | ((uint16_t) fuji_cmd << 8),
+                aux1 | ((uint16_t) aux2 << 8), aux3 | ((uint16_t) aux4 << 8),
+                buf, len) == 'C';
+}
+
 void fujicom_init(void)
 {
   unsigned divisor;
@@ -230,6 +267,10 @@ bool fuji_bus_call(uint8_t device, uint8_t fuji_cmd, uint8_t fields,
   uint16_t rlen;
   uint16_t idx, numbytes;
   uint8_t *ptr = &fb_buffer[sizeof(fujibus_header)];
+
+  if (fuji_rom_mode)
+    return rom_bus_call(device, fuji_cmd, fields, aux1, aux2, aux3, aux4,
+                        data, data_length, reply, reply_length);
 
 
   fb_packet->header.device = device;

@@ -6,7 +6,7 @@
 
 ROM_BLOCKS      equ     16                      ; 8 KB
 ROM_SIZE        equ     ROM_BLOCKS * 512
-ROM_VERSION     equ     1
+ROM_VERSION     equ     2
 
 ; Card ports, from the jumpered base
 PORT_DATA       equ     0
@@ -166,6 +166,7 @@ struc ram
 .armed          resb    1
 .model          resb    1
 .depth          resb    1
+.drv_letter     resb    8                       ; DOS letter a driver gave each slot
 .old_ss         resw    1
 .old_sp         resw    1
 .ret_flags      resw    1
@@ -921,6 +922,24 @@ card_call:
         je      .drive
         cmp     ah, 'b'
         je      .reboot
+        cmp     ah, 'l'
+        je      .letter
+        mov     ax, 'E'
+        retf
+
+; A driver (FUJINET.SYS) tells which DOS letter it gave slot CL: CH, 0 for none.
+.letter:
+        push    bx
+        cmp     cl, 8
+        jae     .letter_bad
+        mov     bl, cl
+        xor     bh, bh
+        mov     [ram.drv_letter + bx], ch
+        pop     bx
+        mov     ax, 'C'
+        retf
+.letter_bad:
+        pop     bx
         mov     ax, 'E'
         retf
 
@@ -950,11 +969,17 @@ card_call:
         inc     si
         cmp     si, MAX_FD
         jb      .find
-        mov     word [es:bx], UNIT_NONE
+        mov     byte [es:bx], UNIT_NONE
+        call    driver_letter
+        mov     [es:bx + 1], al
         jmp     .drive_done
 .found: mov     ax, si
         mov     [es:bx], al
         call    dos_letter
+        or      al, al
+        jnz     .have_letter
+        call    driver_letter
+.have_letter:
         mov     [es:bx + 1], al
 .drive_done:
         pop     si
@@ -971,6 +996,16 @@ card_call:
         mov     ds, ax
         mov     word [BDA_RESET_FLAG], 1234h
         jmp     0FFFFh:0000h
+
+; AL = the letter a driver gave slot CL (0-7), or 0.
+driver_letter:
+        push    bx
+        mov     bl, cl
+        xor     bh, bh
+        and     bl, 7
+        mov     al, [ram.drv_letter + bx]
+        pop     bx
+        ret
 
 ; AL = the DOS drive letter of BIOS floppy unit AL, or 0 if DOS gave it none.
 ; DOS 3.3 and later list the drives with INT 2Fh AX=0803h; before that DOS

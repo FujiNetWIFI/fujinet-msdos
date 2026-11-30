@@ -51,6 +51,7 @@ union REGS regs;
 extern void *config_env, *driver_end;
 
 extern void setf5(void);
+static uint8_t fuji_rom_mode;
 
 #pragma data_seg("_CODE")
 
@@ -58,7 +59,8 @@ uint8_t get_fujinet_version();
 uint8_t get_set_time(uint8_t set_flag);
 void check_uart();
 uint16_t parse_config(const uint8_t far *config_sys);
-void find_drive_letter(SYSREQ far *req, uint8_t dos_major);
+int find_drive_letter(SYSREQ far *req, uint8_t dos_major);
+static void tell_rom_letters(int first_unit, int num_units);
 
 /* The ISA card's option ROM does this driver's work. It points INT F5h at
    a block that starts with a device header named "FUJIROM". */
@@ -93,20 +95,22 @@ uint16_t Init_cmd(SYSREQ far *req)
 	   CC_VERSION_MAJOR, CC_VERSION_MINOR,
 	   regs.h.al, regs.h.ah);
 
-  if (isa_rom_present()) {
-    consolef("FujiNet ISA card ROM found; driver not loaded.\n");
-    req->init.num_units = 0;
-    req->init.end_ptr = 0;
-    return ERROR_BIT;
-  }
+  /* The card's ROM carries the calls over INT F5h instead of a serial port,
+     and keeps INT F5h for itself. */
+  fuji_rom_mode = isa_rom_present();
+  fujicom_use_rom(fuji_rom_mode);
+  if (fuji_rom_mode)
+    consolef("Using the FujiNet ISA card's ROM.\n");
 
   unused = parse_config(req->init.bpb_ptr);
   environ = (char **) &config_env;
 
   req->init.end_ptr = MK_FP(getCS(), (uint8_t *) &driver_end - unused);
 
-  fujicom_init();
-  check_uart();
+  if (!fuji_rom_mode) {
+    fujicom_init();
+    check_uart();
+  }
 
   err = get_fujinet_version();
   if (!err)
@@ -149,10 +153,17 @@ uint16_t Init_cmd(SYSREQ far *req)
     req->bpb.table = MK_FP(getCS(), fn_bpb_pointers);
   }
 
-  find_drive_letter(req, dos_major);
+  {
+    int first_unit = find_drive_letter(req, dos_major);
 
-  setf5();
-  consolef("INT F5 Functions installed.\n");
+    if (fuji_rom_mode)
+      tell_rom_letters(first_unit, req->init.num_units);
+  }
+
+  if (!fuji_rom_mode) {
+    setf5();
+    consolef("INT F5 Functions installed.\n");
+  }
 
   return OP_COMPLETE;
 }
@@ -345,7 +356,7 @@ uint16_t parse_config(const uint8_t far *config_sys)
   return buf - (char *) &config_env;
 }
 
-void find_drive_letter(SYSREQ far *req, uint8_t dos_major)
+int find_drive_letter(SYSREQ far *req, uint8_t dos_major)
 {
   uint8_t num_units = req->init.num_units;
   uint8_t first_unit;
@@ -376,4 +387,20 @@ void find_drive_letter(SYSREQ far *req, uint8_t dos_major)
   else
     consolef("FujiNet attached to drives %c:-%c:\n",
 	     'A' + first_unit, 'A' + first_unit + num_units - 1);
+
+  return first_unit;
+}
+
+/* Tell the ROM which letter each slot got, so CONFIG and FMOUNT can show it.
+   An older ROM answers 'E' and nobody is the wiser. */
+static void tell_rom_letters(int first_unit, int num_units)
+{
+  int unit;
+
+
+  if (first_unit + num_units > 26)
+    return;
+  for (unit = 0; unit < num_units; unit++)
+    rom_f5(0, 0xFF | ((uint16_t) 'l' << 8),
+           unit | ((uint16_t) ('A' + first_unit + unit) << 8), 0, NULL, 0);
 }

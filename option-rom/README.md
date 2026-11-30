@@ -2,7 +2,9 @@
 
 BIOS option ROM for the FujiNet ISA card (PC 8-bit ISA, and the PCjr side bus through an
 adapter). It does FUJINET.SYS's and FUJIPRN.SYS's work itself, INT F5h, INT 13h and INT 17h,
-so no DOS driver is loaded, and it offers CONFIG before the machine boots.
+so no DOS driver is needed, and it offers CONFIG before the machine boots. A hard-disk AT has
+no BIOS unit left for a FujiNet slot; there, `DEVICE=FUJINET.SYS` still loads: it sees the ROM and
+carries its calls over INT F5h, so every slot gets a letter after the hard disk.
 
 ## How it fits
 
@@ -68,6 +70,9 @@ Device FFh is answered by the ROM itself:
 | 'i' | card info | I/O base, ROM segment (words), flags, version, floppy units, boot mode |
 | 'd' | drive for slot CL (0-7) | BIOS unit (FFh: none), DOS letter (0: none) |
 | 'b' | set BOOT and warm-reboot | (does not return) |
+| 'l' | a driver gives slot CL the DOS letter CH (0: none) | (no reply) |
+
+'d' answers with the ROM's own letter for a slot, else the one a driver gave it with 'l'.
 
 ## INT 13h
 
