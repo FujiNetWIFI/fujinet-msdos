@@ -1644,7 +1644,7 @@ int19:
         jmp     .give_up                        ; boot the local disks
 .slot:  call    assign_units
         call    boot_sector_ok
-        jnc     .boot
+        jnc     .boot_slot
         mov     si, msg_noboot
         call    print
 .give_up:
@@ -1662,6 +1662,21 @@ int19:
         mov     ax, TBOOT
         push    ax
         retf
+
+        ; Start slot 1's boot sector ourselves: the BIOS bootstrap follows its
+        ; own boot order and would start the hard disk instead.
+.boot_slot:
+        call    install_f5
+        mov     byte [ram.depth], 0
+        cli
+        xor     ax, ax
+        mov     ss, ax
+        mov     sp, 7C00h
+        mov     ds, ax
+        mov     es, ax
+        xor     dx, dx                          ; unit 0, the FujiNet slot
+        sti
+        jmp     0000h:7C00h
 
 ; Sets the current video mode again: a clear screen in a known state.
 reset_video:
@@ -2171,14 +2186,19 @@ int21:
         pop     bp
         retf
 
-.exit:  mov     dx, [ram.io_base]
-        inc     dx
-        mov     al, CTL_BOOT_SET
-        out     dx, al
-        mov     ax, BDA
-        mov     ds, ax
-        mov     word [BDA_RESET_FLAG], 1234h
-        jmp     0FFFFh:0000h
+.exit:  ; CONFIG is done: boot slot 1 from here. A reboot would lose the card's
+        ; BOOT flag on a board that resets the ISA bus (the Pentium's), and the
+        ; BIOS would boot the hard disk.
+        cli
+        mov     ax, ds                                  ; the stack is the RAM block's
+        mov     ss, ax
+        mov     sp, STACK_TOP
+        sti                                             ; depth stays 1: a timer tick here must not reset SP
+        mov     word [ram.old_ss], 0                    ; a local boot uses 0:7C00
+        mov     word [ram.old_sp], 7C00h
+        mov     byte [ram.boot], BOOT_SLOT
+        call    reset_video
+        jmp     int19.slot
 
 .getche:
         xor     ah, ah

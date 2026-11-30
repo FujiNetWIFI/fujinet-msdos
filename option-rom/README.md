@@ -84,4 +84,6 @@ or after two idle seconds (from the timer interrupt, never during another call).
 
 At "Press SPACE for CONFIG" the ROM selects the CONFIG disk, loads CONFIG.EXE from it and runs
 it with no DOS, answering the INT 21h calls it makes; the first call it doesn't know is kept
-for debugging. CONFIG's exit boots FujiNet slot 1, or the local disks if that isn't bootable.
+for debugging. CONFIG's exit boots FujiNet slot 1, or the local disks if that isn't bootable. The ROM starts
+slot 1's boot sector itself (jump to 0000:7C00 with DL = 0), whatever the BIOS's boot order;
+the local disks go through the BIOS's own INT 19h.
