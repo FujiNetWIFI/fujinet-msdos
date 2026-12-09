@@ -52,6 +52,7 @@ BDA             equ     40h
 BDA_LPT         equ     08h
 BDA_EQUIP       equ     10h
 BDA_MEMSIZE     equ     13h
+BDA_TRUE_MEM    equ     15h                     ; PCjr: all RAM POST found, in KB
 BDA_FD_STATUS   equ     41h
 BDA_TICKS       equ     6Ch
 BDA_RESET_FLAG  equ     72h
@@ -72,7 +73,9 @@ BOOT_CONFIG     equ     1
 BOOT_SLOT       equ     2
 
 MAX_FD          equ     4
+EQ_FLOPPIES     equ     00C1h                   ; equipment word: drives fitted, count - 1
 MODEL_PCJR      equ     0FDh                    ; F000:FFFE
+PCJR_SCREEN_KB  equ     32                      ; modes 9 and A: the top 32K of on-board RAM
 SECTOR          equ     512
 PRN_BUF         equ     128
 UNIT_NONE       equ     0FFh
@@ -301,12 +304,9 @@ init:
         push    es
         cld
 
-        ; Take RAM_KB from the top of conventional memory.
         mov     ax, BDA
         mov     ds, ax
-        mov     ax, [BDA_MEMSIZE]
-        sub     ax, RAM_KB
-        mov     [BDA_MEMSIZE], ax
+        call    take_ram
         mov     cl, 6
         shl     ax, cl
         mov     es, ax                          ; ES = RAM block
@@ -419,6 +419,34 @@ find_floppies:
         inc     bl
 .none:  mov     [ram.phys_fd], bl
         pop     es
+        ret
+
+; Takes RAM_KB for the block; AX = its address in KB. A PC gives up the top
+; of conventional memory. On a PCjr that is inside the 16-colour screen, so the
+; block goes to the top of expansion RAM, which jrConfig hands DOS without it,
+; or else below the screen.
+take_ram:
+        push    es
+        mov     ax, 0F000h
+        mov     es, ax
+        cmp     byte [es:0FFFEh], MODEL_PCJR
+        pop     es
+        mov     ax, [BDA_MEMSIZE]
+        jne     .low
+        mov     bx, [BDA_TRUE_MEM]
+        cmp     bx, 128
+        jbe     .screen
+        sub     bx, RAM_KB
+        mov     [BDA_TRUE_MEM], bx
+        mov     ax, bx
+        ret
+.screen:
+        sub     bx, PCJR_SCREEN_KB
+        cmp     ax, bx
+        jbe     .low
+        mov     ax, bx
+.low:   sub     ax, RAM_KB
+        mov     [BDA_MEMSIZE], ax
         ret
 
 ; INT F5h, set only once POST is done with its stack (see RAM_KB), and the
@@ -1595,22 +1623,27 @@ int19:
         sti
         cld
         mov     [ram.boot_dx], dx               ; the BIOS's INT 19h may read DL
-        ; The first time, take the drives and printers POST found. Later, re-read
-        ; the drives only if the BIOS rewrote the equipment word since.
+        ; The first time, take the drives and printers POST found.
         push    es
         mov     ax, BDA
         mov     es, ax
         mov     ax, [es:BDA_EQUIP]
         pop     es
         cmp     byte [ram.armed], 0
-        jne     .armed
+        jne     .again
         mov     byte [ram.armed], 1
         call    find_floppies
         call    add_printer
         jmp     .same
-.armed: cmp     ax, [ram.eq_written]
-        je      .same
+        ; Again without POST (jrConfig's restart, a boot sector's retry): boot
+        ; the same as before, without asking. Re-read the drives only if their
+        ; count changed: jrConfig's 80 columns change the video bits.
+.again: mov     bx, [ram.eq_written]
+        xor     bx, ax
+        test    bx, EQ_FLOPPIES
+        jz      .decided
         call    find_floppies
+        jmp     .decided
 .same:  cmp     byte [ram.model], MODEL_PCJR
         jne     .banner
         call    reset_video                     ; POST leaves its logo up
