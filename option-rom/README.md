@@ -53,6 +53,14 @@ The ROM takes 2 KB from the top of conventional memory. It holds the vector tram
 the stack the ROM runs on: the XT's POST stack overlaps vectors C0h-FFh, so INT F5h is set
 only at the end of INT 19h.
 
+A PCjr's top 32 KB of its first 128 KB is the 16-colour screen, so there the ROM takes:
+
+- with expansion RAM above 128 KB, the top of it (40:15 drops by 2; 40:13 stays). A memory
+  manager such as jrConfig gives DOS the RAM 40:15 counts, so the block stays clear of DOS,
+  the moved screen and jrConfig's RAM disk. jrConfig's /L clears the RAM above 40:15 and
+  wipes the block; a PCjr with 640 KB has nothing there for it to find.
+- otherwise 2 KB below the screen: 40:13 is 94 on a 128 KB PCjr.
+
 ## INT F5h
 
 The FUJINET.SYS call: AL, AH device and command; DL 00h no payload, 40h read, 80h write; DH
@@ -92,3 +100,6 @@ it with no DOS, answering the INT 21h calls it makes; the first call it doesn't 
 for debugging. CONFIG's exit boots FujiNet slot 1, or the local disks if that isn't bootable. The ROM starts
 slot 1's boot sector itself (jump to 0000:7C00 with DL = 0), whatever the BIOS's boot order;
 the local disks go through the BIOS's own INT 19h.
+
+INT 19h run again without POST (jrConfig's restart, a boot sector's retry) boots the same as
+before, without the prompt; Ctrl-Alt-Del brings the prompt back.
